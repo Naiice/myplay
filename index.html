@@ -1,0 +1,421 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>MyPlay — ดูวิดีโอแบบไม่ต้อง Login</title>
+<style>
+  :root{--bg:#0d0f14;--panel:#171a22;--line:#262b36;--text:#eef1f6;--mute:#8a93a6;--acc:#ff4d5e;--acc2:#ff8a3d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--text);font-family:system-ui,-apple-system,"Noto Sans Thai",sans-serif}
+  header{position:sticky;top:0;z-index:5;display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 20px;background:rgba(13,15,20,.92);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+  .logo{font-weight:800;font-size:22px;background:linear-gradient(90deg,var(--acc),var(--acc2));-webkit-background-clip:text;color:transparent;margin-right:8px}
+  nav button{background:none;border:0;color:var(--mute);font:inherit;padding:6px 10px;border-radius:8px;cursor:pointer}
+  nav button.on{color:var(--text);background:var(--panel)}
+  nav{display:flex}
+  nav button,.btn{white-space:nowrap}
+  #q{flex:1;min-width:140px;max-width:340px;margin-left:auto;background:var(--panel);border:1px solid var(--line);color:var(--text);padding:8px 12px;border-radius:999px;font:inherit}
+  .btn{background:linear-gradient(90deg,var(--acc),var(--acc2));border:0;color:#fff;font:inherit;font-weight:600;padding:8px 16px;border-radius:999px;cursor:pointer}
+  .btn.ghost{background:var(--panel);border:1px solid var(--line);color:var(--text)}
+  main{padding:20px}
+  .notice{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--mute);background:var(--panel);border:1px solid var(--line);padding:8px 12px;border-radius:10px;margin-bottom:20px}
+  h2{font-size:18px;margin:26px 0 12px}
+  .row{display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:14px}
+  .card{background:var(--panel);border-radius:12px;overflow:hidden;cursor:pointer;border:1px solid var(--line);transition:transform .15s}
+  .card:hover{transform:translateY(-3px)}
+  .thumb{position:relative;aspect-ratio:16/9;background:#222 center/cover no-repeat;display:flex;align-items:center;justify-content:center;font-size:34px;color:#555}
+  .bar{position:absolute;left:0;bottom:0;height:4px;background:var(--acc)}
+  .badge{position:absolute;top:8px;left:8px;font-size:11px;background:rgba(0,0,0,.7);padding:2px 8px;border-radius:6px;color:#ddd}
+  .fav{position:absolute;top:6px;right:8px;font-size:18px}
+  .meta{padding:10px 12px}
+  .meta b{display:block;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+  .meta span{font-size:12px;color:var(--mute)}
+  .empty{color:var(--mute);text-align:center;padding:60px 20px}
+  .modal{position:fixed;inset:0;background:rgba(0,0,0,.75);display:none;align-items:center;justify-content:center;z-index:10;padding:16px}
+  .modal.open{display:flex}
+  .box{background:var(--panel);border:1px solid var(--line);border-radius:14px;width:100%;max-width:520px;padding:20px}
+  .box h3{margin:0 0 14px}
+  label{display:block;font-size:13px;color:var(--mute);margin:12px 0 4px}
+  input[type=text],input[type=url],select{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:9px 10px;border-radius:8px;font:inherit}
+  .tabs{display:flex;gap:6px;margin-bottom:6px}
+  .tabs button{flex:1}
+  .actions{display:flex;gap:8px;justify-content:flex-end;margin-top:18px}
+  .player{max-width:1100px;padding:0;overflow:hidden}
+  .player .stage{background:#000;aspect-ratio:16/9}
+  .player video,.player iframe{width:100%;height:100%;border:0;display:block}
+  .player .info{padding:14px 18px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+  .player .info h3{margin:0;flex:1}
+  .hint{font-size:12px;color:var(--mute);margin-top:6px}
+  .stage{position:relative}
+  .wc{position:relative;width:100%;height:100%;background:#000;user-select:none}
+  .wc canvas{width:100%;height:100%;object-fit:contain;display:block;cursor:pointer}
+  .wc .ctrl{position:absolute;left:0;right:0;bottom:0;display:flex;align-items:center;gap:10px;padding:10px 14px;
+    background:linear-gradient(transparent,rgba(0,0,0,.85));opacity:0;transition:opacity .2s}
+  .wc:hover .ctrl,.wc.paused .ctrl{opacity:1}
+  .wc .ctrl button{background:none;border:0;color:#fff;font-size:18px;cursor:pointer;width:30px}
+  .wc .ctrl .time{font-size:12px;font-variant-numeric:tabular-nums;color:#ddd;white-space:nowrap}
+  .wc .seek{flex:1;accent-color:var(--acc)}
+  .wc .vol{width:80px;accent-color:var(--acc)}
+  .wc .engine{position:absolute;top:10px;left:10px;font-size:11px;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px;color:#9fe}
+  .wc .stats{position:absolute;top:36px;left:10px;font:11px/1.5 ui-monospace,monospace;background:rgba(0,0,0,.7);padding:8px 10px;border-radius:8px;color:#cfe;white-space:pre;display:none}
+  .wc.showstats .stats{display:block}
+  .wc .msg{position:absolute;top:10px;right:10px;font-size:12px;background:rgba(255,77,94,.85);padding:4px 10px;border-radius:6px;max-width:60%}
+  .fallback{position:absolute;top:10px;left:10px;font-size:11px;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px;color:#fc9;pointer-events:none}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">MyPlay</div>
+  <nav>
+    <button data-v="home" class="on">หน้าแรก</button>
+    <button data-v="fav">รายการโปรด</button>
+    <button data-v="all">ทั้งหมด</button>
+  </nav>
+  <input id="q" type="search" placeholder="ค้นหาวิดีโอ...">
+  <button class="btn" id="addBtn">+ เพิ่มวิดีโอ</button>
+</header>
+
+<main>
+  <div class="notice">🔒 ไม่ต้อง Login — ข้อมูลและวิดีโอทั้งหมดเก็บอยู่ในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์ใด
+    <span style="margin-left:auto;display:flex;gap:6px">
+      <button class="btn ghost" id="exportBtn">สำรองข้อมูล</button>
+      <button class="btn ghost" id="importBtn">นำเข้า</button>
+      <input type="file" id="importFile" accept=".json" hidden>
+    </span>
+  </div>
+  <div id="view"></div>
+</main>
+
+<!-- Add dialog -->
+<div class="modal" id="addModal">
+  <div class="box">
+    <h3>เพิ่มวิดีโอ</h3>
+    <div class="tabs">
+      <button class="btn" data-t="file">ไฟล์จากเครื่อง</button>
+      <button class="btn ghost" data-t="url">ลิงก์ (YouTube / .mp4)</button>
+    </div>
+    <div id="tFile">
+      <label>เลือกไฟล์วิดีโอ (เลือกได้หลายไฟล์)</label>
+      <input type="file" id="fFile" accept="video/*" multiple>
+      <div class="hint">ไฟล์จะถูกเก็บไว้ในเบราว์เซอร์ (IndexedDB) ไม่มีการอัปโหลดไปไหน</div>
+    </div>
+    <div id="tUrl" hidden>
+      <label>ลิงก์วิดีโอ</label>
+      <input type="url" id="fUrl" placeholder="https://www.youtube.com/watch?v=... หรือ https://.../video.mp4">
+      <label>ชื่อเรื่อง</label>
+      <input type="text" id="fTitle" placeholder="(ไม่บังคับ)">
+    </div>
+    <label>หมวดหมู่</label>
+    <input type="text" id="fCat" list="cats" placeholder="เช่น หนัง, ซีรีส์, กีฬา, เพลง">
+    <datalist id="cats"></datalist>
+    <div class="actions">
+      <button class="btn ghost" data-close>ยกเลิก</button>
+      <button class="btn" id="saveBtn">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Player -->
+<div class="modal" id="playModal">
+  <div class="box player">
+    <div class="stage" id="stage"></div>
+    <div class="info">
+      <h3 id="pTitle"></h3>
+      <button class="btn ghost" id="pFav">☆ โปรด</button>
+      <button class="btn ghost" id="pDel">ลบ</button>
+      <button class="btn" data-close>ปิด</button>
+    </div>
+  </div>
+</div>
+
+<script src="wcplayer.js"></script>
+<script>
+// ---------- Storage (IndexedDB, local only) ----------
+const DB = (() => {
+  let db;
+  const open = () => new Promise((res, rej) => {
+    if (db) return res(db);
+    const r = indexedDB.open('myplay', 1);
+    r.onupgradeneeded = () => {
+      r.result.createObjectStore('videos', { keyPath: 'id' });
+      r.result.createObjectStore('blobs');
+    };
+    r.onsuccess = () => res(db = r.result);
+    r.onerror = () => rej(r.error);
+  });
+  const tx = async (store, mode, fn) => {
+    const d = await open();
+    return new Promise((res, rej) => {
+      const t = d.transaction(store, mode), s = t.objectStore(store);
+      const req = fn(s);
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = () => rej(t.error);
+    });
+  };
+  return {
+    all: () => tx('videos', 'readonly', s => s.getAll()),
+    put: v => tx('videos', 'readwrite', s => s.put(v)),
+    del: id => tx('videos', 'readwrite', s => s.delete(id)),
+    putBlob: (id, b) => tx('blobs', 'readwrite', s => s.put(b, id)),
+    getBlob: id => tx('blobs', 'readonly', s => s.get(id)),
+    delBlob: id => tx('blobs', 'readwrite', s => s.delete(id)),
+  };
+})();
+
+// ---------- Helpers ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const ytId = u => { const m = String(u).match(/(?:youtu\.be\/|v=|embed\/|shorts\/)([\w-]{11})/); return m && m[1]; };
+const fmt = s => { s = Math.floor(s || 0); const h = Math.floor(s/3600), m = Math.floor(s%3600/60), x = s%60;
+  return (h ? h + ':' + String(m).padStart(2,'0') : m) + ':' + String(x).padStart(2,'0'); };
+
+function makeThumb(blob) {
+  return new Promise(res => {
+    const v = document.createElement('video'), url = URL.createObjectURL(blob);
+    v.muted = true; v.preload = 'metadata'; v.src = url;
+    const done = (t, d) => { URL.revokeObjectURL(url); res({ thumb: t, duration: d }); };
+    v.onloadedmetadata = () => { v.currentTime = Math.min(2, (v.duration || 4) / 4); };
+    v.onseeked = () => {
+      try {
+        const c = document.createElement('canvas'); c.width = 320; c.height = 180;
+        c.getContext('2d').drawImage(v, 0, 0, 320, 180);
+        done(c.toDataURL('image/jpeg', .7), v.duration);
+      } catch { done(null, v.duration); }
+    };
+    v.onerror = () => done(null, 0);
+    setTimeout(() => done(null, 0), 8000);
+  });
+}
+
+// ---------- State ----------
+let videos = [], view = 'home', query = '', current = null, objUrl = null;
+
+async function load() { videos = await DB.all(); render(); }
+
+function card(v) {
+  const pct = v.duration ? Math.min(100, (v.pos || 0) / v.duration * 100) : 0;
+  const bg = v.thumb ? `style="background-image:url('${esc(v.thumb)}')"` : '';
+  return `<div class="card" data-id="${v.id}">
+    <div class="thumb" ${bg}>${v.thumb ? '' : '🎬'}
+      <span class="badge">${esc(v.cat || 'ทั่วไป')}</span>
+      ${v.fav ? '<span class="fav">★</span>' : ''}
+      ${pct > 1 ? `<div class="bar" style="width:${pct}%"></div>` : ''}
+    </div>
+    <div class="meta"><b>${esc(v.title)}</b>
+      <span>${v.type === 'file' ? 'ไฟล์ในเครื่อง' : v.type === 'yt' ? 'YouTube' : 'ลิงก์'}${v.duration ? ' · ' + fmt(v.duration) : ''}</span></div>
+  </div>`;
+}
+
+function section(title, list) {
+  return list.length ? `<h2>${title}</h2><div class="row">${list.map(card).join('')}</div>` : '';
+}
+
+function render() {
+  document.querySelectorAll('nav button').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+  $('#cats').innerHTML = [...new Set(videos.map(v => v.cat).filter(Boolean))].map(c => `<option value="${esc(c)}">`).join('');
+  let list = videos.slice().sort((a, b) => b.added - a.added);
+  if (query) list = list.filter(v => (v.title + ' ' + v.cat).toLowerCase().includes(query.toLowerCase()));
+  let html = '';
+  if (!videos.length) html = `<div class="empty"><div style="font-size:48px">📺</div><p>ยังไม่มีวิดีโอ กด “+ เพิ่มวิดีโอ” เพื่อเริ่มต้น</p></div>`;
+  else if (query || view === 'all') html = section(query ? `ผลการค้นหา “${esc(query)}”` : 'วิดีโอทั้งหมด', list) || '<div class="empty">ไม่พบวิดีโอ</div>';
+  else if (view === 'fav') html = section('รายการโปรด', list.filter(v => v.fav)) || '<div class="empty">ยังไม่มีรายการโปรด</div>';
+  else {
+    const cont = list.filter(v => v.pos > 5 && (!v.duration || v.pos < v.duration - 10)).sort((a, b) => (b.watched || 0) - (a.watched || 0));
+    html += section('▶ ดูต่อ', cont);
+    html += section('เพิ่มล่าสุด', list.slice(0, 8));
+    const byCat = {};
+    list.forEach(v => (byCat[v.cat || 'ทั่วไป'] ||= []).push(v));
+    Object.keys(byCat).sort().forEach(c => html += section(esc(c), byCat[c]));
+  }
+  $('#view').innerHTML = html;
+}
+
+// ---------- Add ----------
+let addMode = 'file';
+function setTab(t) {
+  addMode = t;
+  document.querySelectorAll('[data-t]').forEach(b => b.classList.toggle('ghost', b.dataset.t !== t));
+  $('#tFile').hidden = t !== 'file'; $('#tUrl').hidden = t !== 'url';
+}
+document.querySelectorAll('[data-t]').forEach(b => b.onclick = () => setTab(b.dataset.t));
+$('#addBtn').onclick = () => { $('#fFile').value = ''; $('#fUrl').value = ''; $('#fTitle').value = ''; setTab('file'); $('#addModal').classList.add('open'); };
+
+$('#saveBtn').onclick = async () => {
+  const cat = $('#fCat').value.trim() || 'ทั่วไป';
+  const btn = $('#saveBtn'); btn.disabled = true; btn.textContent = 'กำลังบันทึก...';
+  try {
+    if (addMode === 'file') {
+      const files = [...$('#fFile').files];
+      if (!files.length) return alert('กรุณาเลือกไฟล์');
+      for (const f of files) {
+        const id = uid(), { thumb, duration } = await makeThumb(f);
+        await DB.putBlob(id, f);
+        await DB.put({ id, type: 'file', title: f.name.replace(/\.[^.]+$/, ''), cat, thumb, duration, added: Date.now(), pos: 0 });
+      }
+    } else {
+      const url = $('#fUrl').value.trim();
+      if (!/^https?:\/\//.test(url)) return alert('กรุณาใส่ลิงก์ที่ขึ้นต้นด้วย http(s)://');
+      const y = ytId(url);
+      await DB.put({ id: uid(), type: y ? 'yt' : 'url', url, yt: y, title: $('#fTitle').value.trim() || (y ? 'YouTube ' + y : url.split('/').pop()),
+        cat, thumb: y ? `https://img.youtube.com/vi/${y}/hqdefault.jpg` : null, added: Date.now(), pos: 0 });
+    }
+    $('#addModal').classList.remove('open'); load();
+  } catch (e) { alert('บันทึกไม่สำเร็จ: ' + e.message); }
+  finally { btn.disabled = false; btn.textContent = 'บันทึก'; }
+};
+
+// ---------- Player ----------
+async function play(id) {
+  current = videos.find(v => v.id === id); if (!current) return;
+  $('#pTitle').textContent = current.title;
+  $('#pFav').textContent = current.fav ? '★ โปรด' : '☆ โปรด';
+  const st = $('#stage'); st.innerHTML = '';
+  if (current.type === 'yt') {
+    st.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${current.yt}?autoplay=1&start=${Math.floor(current.pos || 0)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
+  } else {
+    let blob = null, reason = '';
+    if (current.type === 'file') {
+      blob = await DB.getBlob(id); if (!blob) return alert('ไม่พบไฟล์');
+      $('#playModal').classList.add('open');
+      try { await playWebCodecs(blob); current.watched = Date.now(); DB.put(current); return; }
+      catch (e) { reason = e.message || String(e); console.warn('WebCodecs fallback:', e); }
+    }
+    const v = document.createElement('video'); v.controls = true; v.autoplay = true; v.playsInline = true;
+    if (blob) { objUrl = URL.createObjectURL(blob); v.src = objUrl; }
+    else v.src = current.url;
+    if (reason) st.insertAdjacentHTML('beforeend', `<div class="fallback">โหมดสำรอง &lt;video&gt; — ${esc(reason)}</div>`);
+    v.onloadedmetadata = () => {
+      if (!current.duration && v.duration) current.duration = v.duration;
+      if (current.pos > 5 && current.pos < v.duration - 10) v.currentTime = current.pos;
+    };
+    let last = 0;
+    v.ontimeupdate = () => { if (Date.now() - last > 3000) { last = Date.now(); saveProgress(v.currentTime); } };
+    v.onpause = () => saveProgress(v.currentTime);
+    v.onended = () => saveProgress(0);
+    st.appendChild(v);
+  }
+  current.watched = Date.now(); DB.put(current);
+  $('#playModal').classList.add('open');
+}
+// ---------- WebCodecs player (decode เอง → canvas + Web Audio) ----------
+let wc = null;
+async function playWebCodecs(blob) {
+  const st = $('#stage');
+  st.innerHTML = `<div class="wc paused">
+    <canvas></canvas>
+    <div class="engine">⚙ WebCodecs → canvas · Web Audio</div>
+    <div class="stats"></div>
+    <div class="ctrl">
+      <button class="pp" title="เล่น/หยุด (Space)">▶</button>
+      <span class="time cur">0:00</span>
+      <input type="range" class="seek" min="0" max="1000" value="0">
+      <span class="time dur">0:00</span>
+      <button class="mute" title="ปิดเสียง (M)">🔊</button>
+      <input type="range" class="vol" min="0" max="1" step="0.01" value="1">
+      <button class="info" title="สถิติการถอดรหัส (I)">ⓘ</button>
+      <button class="fs" title="เต็มจอ (F)">⛶</button>
+    </div></div>`;
+  const box = st.querySelector('.wc'), q = s => box.querySelector(s);
+  const p = new WCPlayer(blob, q('canvas'));
+  try { await p.open(); } catch (e) { p.destroy(); st.innerHTML = ''; throw e; }
+  wc = p;
+  if (p.notes.length) box.insertAdjacentHTML('beforeend', `<div class="msg">${esc(p.notes.join(' · '))}</div>`);
+  q('.dur').textContent = fmt(p.duration);
+  if (!current.duration) current.duration = p.duration;
+
+  let dragging = false, lastSave = 0, fpsT = performance.now(), fpsN = 0, fps = 0;
+  const seek = q('.seek');
+  p.onupdate = () => {
+    const t = p.currentTime;
+    q('.cur').textContent = fmt(t);
+    if (!dragging) seek.value = p.duration ? t / p.duration * 1000 : 0;
+    q('.pp').textContent = p.playing ? '❚❚' : '▶';
+    box.classList.toggle('paused', !p.playing);
+    if (p.playing && Date.now() - lastSave > 3000) { lastSave = Date.now(); saveProgress(t); }
+    if (box.classList.contains('showstats')) {
+      const now = performance.now(); fpsN = p.stats.drawn;
+      if (now - fpsT > 1000) { fps = (fpsN - (p._lastN || 0)) * 1000 / (now - fpsT); p._lastN = fpsN; fpsT = now; }
+      q('.stats').textContent =
+        `video   ${p.info.video}  ${p.info.size}\naudio   ${p.info.audio}\n` +
+        `decoder ${p.vdec.state} · queue v${p.vdec.decodeQueueSize} a${p.adec ? p.adec.decodeQueueSize : '-'}\n` +
+        `frames  buffered ${p.frames.length} · drawn ${p.stats.drawn} · dropped ${p.stats.dropped}\n` +
+        `render  ${fps.toFixed(1)} fps · audio ctx ${p.ac.state} ${(p.ac.sampleRate / 1000).toFixed(1)} kHz\n` +
+        `latency ${((p.ac.outputLatency || p.ac.baseLatency || 0) * 1000).toFixed(0)} ms (ชดเชยแล้ว)`;
+    }
+  };
+  p.onended = () => saveProgress(0);
+  p.onerror = e => box.insertAdjacentHTML('beforeend', `<div class="msg">ถอดรหัสผิดพลาด: ${esc(e.message || e)}</div>`);
+
+  q('.pp').onclick = q('canvas').onclick = () => p.toggle();
+  seek.oninput = () => { dragging = true; q('.cur').textContent = fmt(seek.value / 1000 * p.duration); };
+  seek.onchange = () => { p.seekTo(seek.value / 1000 * p.duration); dragging = false; };
+  const setVol = v => { p.volume = v; q('.vol').value = v; q('.mute').textContent = v > 0 ? '🔊' : '🔇'; };
+  q('.vol').oninput = e => setVol(+e.target.value);
+  q('.mute').onclick = () => setVol(p.volume > 0 ? (p._vol = p.volume, 0) : (p._vol || 1));
+  q('.info').onclick = () => box.classList.toggle('showstats');
+  q('.fs').onclick = () => document.fullscreenElement ? document.exitFullscreen() : box.requestFullscreen();
+  box.ondblclick = e => { if (e.target.tagName === 'CANVAS') q('.fs').click(); };
+
+  if (current.pos > 5 && current.pos < p.duration - 10) p.seekTo(current.pos);
+  p.play();
+}
+function wcKeys(e) {
+  if (!wc || e.target.tagName === 'INPUT' && e.target.type !== 'range') return false;
+  const k = e.key;
+  if (k === ' ' || k === 'k') wc.toggle();
+  else if (k === 'ArrowRight') wc.seekTo(wc.currentTime + 5);
+  else if (k === 'ArrowLeft') wc.seekTo(wc.currentTime - 5);
+  else if (k === 'ArrowUp') wc.volume = Math.min(1, wc.volume + .1);
+  else if (k === 'ArrowDown') wc.volume = Math.max(0, wc.volume - .1);
+  else if (k === 'm') document.querySelector('.wc .mute').click();
+  else if (k === 'f') document.querySelector('.wc .fs').click();
+  else if (k === 'i') document.querySelector('.wc').classList.toggle('showstats');
+  else return false;
+  e.preventDefault(); return true;
+}
+
+function saveProgress(t) { if (!current) return; current.pos = t; current.watched = Date.now(); DB.put(current); }
+function closePlayer() {
+  const v = $('#stage video'); if (v) { saveProgress(v.ended ? 0 : v.currentTime); v.pause(); }
+  if (wc) { saveProgress(wc.ended ? 0 : wc.currentTime); wc.destroy(); wc = null; }
+  if (document.fullscreenElement) document.exitFullscreen();
+  $('#stage').innerHTML = ''; if (objUrl) URL.revokeObjectURL(objUrl); objUrl = null; current = null;
+  $('#playModal').classList.remove('open'); render();
+}
+$('#pFav').onclick = () => { current.fav = !current.fav; DB.put(current); $('#pFav').textContent = current.fav ? '★ โปรด' : '☆ โปรด'; };
+$('#pDel').onclick = async () => {
+  if (!confirm(`ลบ “${current.title}” ออกจากเครื่องนี้?`)) return;
+  const id = current.id; closePlayer(); await DB.del(id); await DB.delBlob(id); load();
+};
+
+// ---------- Backup (metadata + links; local files not included) ----------
+$('#exportBtn').onclick = () => {
+  const data = JSON.stringify({ app: 'myplay', v: 1, videos: videos.filter(v => v.type !== 'file') }, null, 2);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([data], { type: 'application/json' }));
+  a.download = 'myplay-backup.json'; a.click();
+  alert('สำรองเฉพาะลิงก์และข้อมูลการดู (ไฟล์วิดีโอในเครื่องไม่ถูกรวม เพราะขนาดใหญ่)');
+};
+$('#importBtn').onclick = () => $('#importFile').click();
+$('#importFile').onchange = async e => {
+  try {
+    const d = JSON.parse(await e.target.files[0].text());
+    for (const v of d.videos || []) if (v.id && v.type !== 'file') await DB.put(v);
+    load();
+  } catch { alert('ไฟล์สำรองไม่ถูกต้อง'); }
+  e.target.value = '';
+};
+
+// ---------- Events ----------
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
+$('#q').oninput = e => { query = e.target.value.trim(); render(); };
+$('#view').onclick = e => { const c = e.target.closest('.card'); if (c) play(c.dataset.id); };
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('#playModal') ? closePlayer() : $('#addModal').classList.remove('open'));
+document.querySelectorAll('.modal').forEach(m => m.onclick = e => { if (e.target === m) m.id === 'playModal' ? closePlayer() : m.classList.remove('open'); });
+document.addEventListener('keydown', e => { if (wc && e.key !== 'Escape' && wcKeys(e)) return; if (e.key === 'Escape') { if ($('#playModal').classList.contains('open')) closePlayer(); else $('#addModal').classList.remove('open'); } });
+
+if (navigator.storage?.persist) navigator.storage.persist();
+load();
+</script>
+</body>
+</html>
