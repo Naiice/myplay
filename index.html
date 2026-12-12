@@ -61,6 +61,13 @@
   .wc.showstats .stats{display:block}
   .wc .msg{position:absolute;top:10px;right:10px;font-size:12px;background:rgba(255,77,94,.85);padding:4px 10px;border-radius:6px;max-width:60%}
   .fallback{position:absolute;top:10px;left:10px;font-size:11px;background:rgba(0,0,0,.65);padding:3px 8px;border-radius:6px;color:#fc9;pointer-events:none}
+  .ytstatus{color:var(--mute);font-size:13px;padding:8px 0}
+  .ytstatus a{color:var(--acc2);cursor:pointer}
+  .thumb img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+  .thumb .badge,.thumb .yt,.thumb .fav,.thumb .bar{z-index:1}
+  .card .yt{position:absolute;bottom:8px;right:8px;font-size:11px;background:rgba(0,0,0,.75);padding:1px 6px;border-radius:4px;color:#fff}
+  .iconbtn{background:var(--panel);border:1px solid var(--line);color:var(--text);border-radius:999px;width:36px;height:36px;cursor:pointer;font-size:16px}
+  textarea{width:100%;background:var(--bg);border:1px solid var(--line);color:var(--text);padding:9px 10px;border-radius:8px;font:12px ui-monospace,monospace;min-height:90px}
 </style>
 </head>
 <body>
@@ -71,12 +78,13 @@
     <button data-v="fav">รายการโปรด</button>
     <button data-v="all">ทั้งหมด</button>
   </nav>
-  <input id="q" type="search" placeholder="ค้นหาวิดีโอ...">
+  <input id="q" type="search" enterkeyhint="search" placeholder="ค้นหาในคลัง + YouTube...">
+  <button class="iconbtn" id="setBtn" title="ตั้งค่าการค้นหา YouTube">⚙</button>
   <button class="btn" id="addBtn">+ เพิ่มวิดีโอ</button>
 </header>
 
 <main>
-  <div class="notice">🔒 ไม่ต้อง Login — ข้อมูลและวิดีโอทั้งหมดเก็บอยู่ในเบราว์เซอร์เครื่องนี้เท่านั้น ไม่ส่งไปที่เซิร์ฟเวอร์ใด
+  <div class="notice">🔒 ไม่ต้อง Login — คลังวิดีโอและประวัติการดูเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น (คำค้นหา YouTube จะถูกส่งไปยังเซิร์ฟเวอร์ค้นหาที่ตั้งไว้)
     <span style="margin-left:auto;display:flex;gap:6px">
       <button class="btn ghost" id="exportBtn">สำรองข้อมูล</button>
       <button class="btn ghost" id="importBtn">นำเข้า</button>
@@ -111,6 +119,24 @@
     <div class="actions">
       <button class="btn ghost" data-close>ยกเลิก</button>
       <button class="btn" id="saveBtn">บันทึก</button>
+    </div>
+  </div>
+</div>
+
+<!-- Settings -->
+<div class="modal" id="setModal">
+  <div class="box">
+    <h3>ตั้งค่าการค้นหา YouTube</h3>
+    <div class="hint">ค่าเริ่มต้นใช้เซิร์ฟเวอร์ Piped / Invidious (โอเพนซอร์ส ไม่ต้องมีบัญชี และไม่ส่งคำค้นหาไปที่ Google โดยตรง) ถ้าเซิร์ฟเวอร์แรกใช้ไม่ได้ แอปจะลองเซิร์ฟเวอร์ถัดไปเอง</div>
+    <label>รายชื่อเซิร์ฟเวอร์ (บรรทัดละ 1 ตัว: <code>piped https://...</code> หรือ <code>invidious https://...</code>)</label>
+    <textarea id="sServers"></textarea>
+    <label>YouTube Data API key (ไม่บังคับ — ถ้าใส่ จะใช้ค้นหาเป็นอันดับแรก เสถียรกว่า แต่คำค้นหาจะไปที่ Google)</label>
+    <input type="text" id="sKey" placeholder="AIza..." autocomplete="off">
+    <div class="hint">key เก็บไว้ในเบราว์เซอร์เครื่องนี้เท่านั้น</div>
+    <div class="actions">
+      <button class="btn ghost" id="sReset">คืนค่าเริ่มต้น</button>
+      <button class="btn ghost" data-close>ยกเลิก</button>
+      <button class="btn" id="sSave">บันทึก</button>
     </div>
   </div>
 </div>
@@ -217,8 +243,9 @@ function render() {
   let list = videos.slice().sort((a, b) => b.added - a.added);
   if (query) list = list.filter(v => (v.title + ' ' + v.cat).toLowerCase().includes(query.toLowerCase()));
   let html = '';
-  if (!videos.length) html = `<div class="empty"><div style="font-size:48px">📺</div><p>ยังไม่มีวิดีโอ กด “+ เพิ่มวิดีโอ” เพื่อเริ่มต้น</p></div>`;
-  else if (query || view === 'all') html = section(query ? `ผลการค้นหา “${esc(query)}”` : 'วิดีโอทั้งหมด', list) || '<div class="empty">ไม่พบวิดีโอ</div>';
+  if (query) html = section('ในคลังของคุณ', list) + ytSection();
+  else if (!videos.length) html = `<div class="empty"><div style="font-size:48px">📺</div><p>ยังไม่มีวิดีโอ — ค้นหา YouTube ด้านบน หรือกด “+ เพิ่มวิดีโอ”</p></div>`;
+  else if (view === 'all') html = section('วิดีโอทั้งหมด', list) || '<div class="empty">ไม่พบวิดีโอ</div>';
   else if (view === 'fav') html = section('รายการโปรด', list.filter(v => v.fav)) || '<div class="empty">ยังไม่มีรายการโปรด</div>';
   else {
     const cont = list.filter(v => v.pos > 5 && (!v.duration || v.pos < v.duration - 10)).sort((a, b) => (b.watched || 0) - (a.watched || 0));
@@ -229,6 +256,79 @@ function render() {
     Object.keys(byCat).sort().forEach(c => html += section(esc(c), byCat[c]));
   }
   $('#view').innerHTML = html;
+}
+
+// ---------- YouTube search (no login) ----------
+const DEFAULT_SERVERS = [
+  'piped https://api.piped.private.coffee',
+  'invidious https://invidious.f5.si',
+  'invidious https://inv.nadeko.net',
+  'invidious https://yewtu.be',
+  'piped https://pipedapi.kavin.rocks',
+  'invidious https://invidious.nerdvpn.de',
+].join('\n');
+const cfg = {
+  get servers() { return (localStorage.getItem('yt.servers') || DEFAULT_SERVERS).split('\n').map(l => l.trim().split(/\s+/)).filter(x => x.length === 2 && /^https:\/\//.test(x[1])).map(([type, base]) => ({ type, base: base.replace(/\/+$/, '') })); },
+  get key() { return localStorage.getItem('yt.key') || ''; },
+};
+const ytThumb = id => `https://i.ytimg.com/vi/${id}/mqdefault.jpg`;
+const unent = s => new DOMParser().parseFromString(s, 'text/html').documentElement.textContent;
+const timeoutFetch = (url, ms = 8000) => { const c = new AbortController(); const t = setTimeout(() => c.abort(), ms); return fetch(url, { signal: c.signal }).finally(() => clearTimeout(t)); };
+
+async function ytSearchOne(src, q) {
+  if (src.type === 'google') {
+    const j = await (await timeoutFetch(`https://www.googleapis.com/youtube/v3/search?part=snippet&type=video&maxResults=24&q=${encodeURIComponent(q)}&key=${encodeURIComponent(src.key)}`)).json();
+    if (j.error) throw new Error(j.error.message);
+    return j.items.map(i => ({ id: i.id.videoId, title: unent(i.snippet.title), channel: unent(i.snippet.channelTitle), thumb: i.snippet.thumbnails?.medium?.url }));
+  }
+  if (src.type === 'piped') {
+    const j = await (await timeoutFetch(`${src.base}/search?q=${encodeURIComponent(q)}&filter=videos`)).json();
+    return (j.items || []).filter(i => i.type === 'stream' && i.url).map(i => ({ id: i.url.split('v=')[1], title: i.title, channel: i.uploaderName, duration: i.duration > 0 ? i.duration : 0, thumb: i.thumbnail }));
+  }
+  const j = await (await timeoutFetch(`${src.base}/api/v1/search?q=${encodeURIComponent(q)}&type=video`)).json();
+  if (!Array.isArray(j)) throw new Error('bad response');
+  return j.filter(i => i.type === 'video').map(i => {
+    const t = (i.videoThumbnails || []).find(x => x.quality === 'medium') || (i.videoThumbnails || [])[0];
+    return { id: i.videoId, title: i.title, channel: i.author, duration: i.lengthSeconds || 0, thumb: t && new URL(t.url, src.base).href };
+  });
+}
+
+const yt = { q: '', items: [], status: '', seq: 0 };
+async function ytSearch(q) {
+  const seq = ++yt.seq;
+  yt.q = q; yt.items = []; yt.status = 'loading'; render();
+  const sources = (cfg.key ? [{ type: 'google', key: cfg.key, base: 'YouTube API' }] : []).concat(cfg.servers);
+  // เริ่มจากเซิร์ฟเวอร์ที่ใช้ได้ล่าสุดก่อน
+  const last = localStorage.getItem('yt.last');
+  sources.sort((a, b) => (b.base === last) - (a.base === last));
+  for (const src of sources) {
+    try {
+      const items = (await ytSearchOne(src, q)).filter(i => /^[\w-]{11}$/.test(i.id || ''));
+      if (seq !== yt.seq) return;
+      if (src.type !== 'google') localStorage.setItem('yt.last', src.base);
+      yt.items = items; yt.status = 'ok'; yt.from = src.base; render(); return;
+    } catch (e) { console.warn('YouTube search failed on', src.base, e); }
+    if (seq !== yt.seq) return;
+  }
+  yt.status = 'fail'; render();
+}
+
+function ytCard(i) {
+  return `<div class="card" data-yt="${esc(i.id)}">
+    <div class="thumb"><img loading="lazy" alt="" src="${esc(/^https:\/\//.test(i.thumb || '') ? i.thumb : ytThumb(i.id))}" data-fb="${ytThumb(i.id)}|https://proxy.piped.private.coffee/vi/${i.id}/mqdefault.jpg?host=i.ytimg.com" onerror="const f=this.dataset.fb.split('|'),n=f.shift();this.dataset.fb=f.join('|');n?this.src=n:this.remove()">
+      <span class="badge">YouTube</span>${i.duration ? `<span class="yt">${fmt(i.duration)}</span>` : ''}
+    </div>
+    <div class="meta"><b title="${esc(i.title)}">${esc(i.title)}</b><span>${esc(i.channel || '')}</span></div>
+  </div>`;
+}
+function ytSection() {
+  if (!query) return '';
+  let h = `<h2>ผลจาก YouTube</h2>`;
+  if (yt.q !== query) return h + `<div class="ytstatus">กด Enter เพื่อค้นหา “${esc(query)}” บน YouTube</div>`;
+  if (yt.status === 'loading') return h + `<div class="ytstatus">กำลังค้นหา...</div>`;
+  if (yt.status === 'fail') return h + `<div class="ytstatus">ค้นหาไม่สำเร็จ — เซิร์ฟเวอร์ค้นหาทุกตัวไม่ตอบ ลอง <a data-retry>ค้นหาอีกครั้ง</a> หรือเปลี่ยนเซิร์ฟเวอร์ / ใส่ API key ใน ⚙</div>`;
+  if (!yt.items.length) return h + `<div class="ytstatus">ไม่พบวิดีโอ</div>`;
+  return h + `<div class="row">${yt.items.map(ytCard).join('')}</div><div class="ytstatus">ค้นหาผ่าน ${esc(yt.from)}</div>`;
 }
 
 // ---------- Add ----------
@@ -266,10 +366,11 @@ $('#saveBtn').onclick = async () => {
 };
 
 // ---------- Player ----------
-async function play(id) {
-  current = videos.find(v => v.id === id); if (!current) return;
+async function play(id, transient) {
+  current = transient || videos.find(v => v.id === id); if (!current) return;
+  $('#pDel').hidden = !!current.transient;
   $('#pTitle').textContent = current.title;
-  $('#pFav').textContent = current.fav ? '★ โปรด' : '☆ โปรด';
+  $('#pFav').textContent = current.transient ? '+ เพิ่มเข้าคลัง' : current.fav ? '★ โปรด' : '☆ โปรด';
   const st = $('#stage'); st.innerHTML = '';
   if (current.type === 'yt') {
     st.innerHTML = `<iframe src="https://www.youtube-nocookie.com/embed/${current.yt}?autoplay=1&start=${Math.floor(current.pos || 0)}" allow="autoplay; fullscreen; picture-in-picture" allowfullscreen></iframe>`;
@@ -295,7 +396,7 @@ async function play(id) {
     v.onended = () => saveProgress(0);
     st.appendChild(v);
   }
-  current.watched = Date.now(); DB.put(current);
+  if (!current.transient) { current.watched = Date.now(); DB.put(current); }
   $('#playModal').classList.add('open');
 }
 // ---------- WebCodecs player (decode เอง → canvas + Web Audio) ----------
@@ -375,7 +476,7 @@ function wcKeys(e) {
   e.preventDefault(); return true;
 }
 
-function saveProgress(t) { if (!current) return; current.pos = t; current.watched = Date.now(); DB.put(current); }
+function saveProgress(t) { if (!current || current.transient) return; current.pos = t; current.watched = Date.now(); DB.put(current); }
 function closePlayer() {
   const v = $('#stage video'); if (v) { saveProgress(v.ended ? 0 : v.currentTime); v.pause(); }
   if (wc) { saveProgress(wc.ended ? 0 : wc.currentTime); wc.destroy(); wc = null; }
@@ -383,7 +484,13 @@ function closePlayer() {
   $('#stage').innerHTML = ''; if (objUrl) URL.revokeObjectURL(objUrl); objUrl = null; current = null;
   $('#playModal').classList.remove('open'); render();
 }
-$('#pFav').onclick = () => { current.fav = !current.fav; DB.put(current); $('#pFav').textContent = current.fav ? '★ โปรด' : '☆ โปรด'; };
+$('#pFav').onclick = async () => {
+  if (current.transient) {
+    const { transient, ...v } = current; v.id = uid(); v.added = Date.now(); v.pos = 0;
+    await DB.put(v); current = v; videos.push(v); $('#pDel').hidden = false;
+    $('#pFav').textContent = '☆ โปรด'; return;
+  }
+  current.fav = !current.fav; DB.put(current); $('#pFav').textContent = current.fav ? '★ โปรด' : '☆ โปรด'; };
 $('#pDel').onclick = async () => {
   if (!confirm(`ลบ “${current.title}” ออกจากเครื่องนี้?`)) return;
   const id = current.id; closePlayer(); await DB.del(id); await DB.delBlob(id); load();
@@ -408,11 +515,27 @@ $('#importFile').onchange = async e => {
 
 // ---------- Events ----------
 document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; render(); });
-$('#q').oninput = e => { query = e.target.value.trim(); render(); };
-$('#view').onclick = e => { const c = e.target.closest('.card'); if (c) play(c.dataset.id); };
-document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('#playModal') ? closePlayer() : $('#addModal').classList.remove('open'));
+let qTimer;
+$('#q').oninput = e => { query = e.target.value.trim(); render(); clearTimeout(qTimer); if (query.length >= 2) qTimer = setTimeout(() => ytSearch(query), 900); };
+$('#q').onkeydown = e => { if (e.key === 'Enter' && query) { clearTimeout(qTimer); ytSearch(query); e.target.blur(); } };
+$('#view').onclick = e => {
+  if (e.target.closest('[data-retry]')) return ytSearch(query);
+  const c = e.target.closest('.card'); if (!c) return;
+  if (c.dataset.yt) { const i = yt.items.find(x => x.id === c.dataset.yt);
+    return play(null, { id: 'yt:' + i.id, transient: true, type: 'yt', yt: i.id, url: 'https://www.youtube.com/watch?v=' + i.id, title: i.title, cat: 'YouTube', thumb: /^https:\/\//.test(i.thumb || '') ? i.thumb : ytThumb(i.id), duration: i.duration || 0, pos: 0 }); }
+  play(c.dataset.id);
+};
+$('#setBtn').onclick = () => { $('#sServers').value = localStorage.getItem('yt.servers') || DEFAULT_SERVERS; $('#sKey').value = cfg.key; $('#setModal').classList.add('open'); };
+$('#sReset').onclick = () => { $('#sServers').value = DEFAULT_SERVERS; $('#sKey').value = ''; };
+$('#sSave').onclick = () => {
+  const sv = $('#sServers').value.trim(), k = $('#sKey').value.trim();
+  sv && sv !== DEFAULT_SERVERS ? localStorage.setItem('yt.servers', sv) : localStorage.removeItem('yt.servers');
+  k ? localStorage.setItem('yt.key', k) : localStorage.removeItem('yt.key');
+  localStorage.removeItem('yt.last'); $('#setModal').classList.remove('open'); if (query) ytSearch(query);
+};
+document.querySelectorAll('[data-close]').forEach(b => b.onclick = () => b.closest('#playModal') ? closePlayer() : b.closest('.modal').classList.remove('open'));
 document.querySelectorAll('.modal').forEach(m => m.onclick = e => { if (e.target === m) m.id === 'playModal' ? closePlayer() : m.classList.remove('open'); });
-document.addEventListener('keydown', e => { if (wc && e.key !== 'Escape' && wcKeys(e)) return; if (e.key === 'Escape') { if ($('#playModal').classList.contains('open')) closePlayer(); else $('#addModal').classList.remove('open'); } });
+document.addEventListener('keydown', e => { if (wc && e.key !== 'Escape' && wcKeys(e)) return; if (e.key === 'Escape') { if ($('#playModal').classList.contains('open')) closePlayer(); else document.querySelectorAll('#addModal,#setModal').forEach(m => m.classList.remove('open')); } });
 
 if (navigator.storage?.persist) navigator.storage.persist();
 load();
